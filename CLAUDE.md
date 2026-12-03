@@ -60,7 +60,7 @@ cd zig && zig build -Doptimize=ReleaseFast
 ### Publishing and CI
 
 - Both `hidapi-ffm` and `hidapi-natives` publish to Maven Central with `com.vanniktech.maven.publish`. The shared POM and signing config live in the root `build.gradle.kts`. `hidapi-ffm` depends on `hidapi-natives` (the all-platform jar) at runtime. `hidapi-natives` also publishes one classifier jar per platform (e.g. `linux-x86_64`).
-- `.github/workflows/release.yml` runs on tag push `X.Y.Z`. It builds hidapi with CMake (Windows arm64, Linux x64/arm64, macOS arm64/x86_64), runs `publishAndReleaseToMavenCentral -Pversion=X.Y.Z`, and creates a GitHub release. Windows x64 uses the official libusb/hidapi `hidapi-win.zip`. Secrets: `MAVEN_CENTRAL_USERNAME`, `MAVEN_CENTRAL_PASSWORD`, `SIGNING_KEY`, `SIGNING_KEY_ID`, `SIGNING_KEY_PASSWORD`.
+- `.github/workflows/release.yml` runs on tag push `X.Y.Z`. It builds hidapi with CMake (Windows arm64, Linux x64/arm64, and macOS arm64 + x86_64 in a single job, since macOS runners are scarce), runs `publishAndReleaseToMavenCentral -Pversion=X.Y.Z`, and creates a GitHub release. Windows x64 uses the official libusb/hidapi `hidapi-win.zip`. Secrets: `MAVEN_CENTRAL_USERNAME`, `MAVEN_CENTRAL_PASSWORD`, `SIGNING_KEY`, `SIGNING_KEY_ID`, `SIGNING_KEY_PASSWORD`.
 - `.github/workflows/ci.yml` builds and tests on pushes to main and on PRs.
 - `Loader.kt` extracts the bundled library to `~/.hidapi4k/<sha256 of the library>/`, hashing it at runtime.
 - `composeApp` currently does not compile and is excluded from CI.

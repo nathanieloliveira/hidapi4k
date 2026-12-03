@@ -29,14 +29,6 @@ jobs:
             runner: ubuntu-24.04-arm
             cmake-args: '-DHIDAPI_WITH_LIBUSB=FALSE'
             file: hidapi/build/src/linux/libhidapi-hidraw.so.0.15.0
-          - name: macos-aarch64
-            runner: macos-latest
-            cmake-args: '-DCMAKE_C_COMPILER=clang -DCMAKE_SHARED_LINKER_FLAGS=-headerpad_max_install_names -DCMAKE_OSX_ARCHITECTURES=arm64'
-            file: hidapi/build/src/mac/libhidapi.0.15.0.dylib
-          - name: macos-x86_64
-            runner: macos-latest
-            cmake-args: '-DCMAKE_C_COMPILER=clang -DCMAKE_SHARED_LINKER_FLAGS=-headerpad_max_install_names -DCMAKE_OSX_ARCHITECTURES=x86_64'
-            file: hidapi/build/src/mac/libhidapi.0.15.0.dylib
     runs-on: ${{ matrix.runner }}
     steps:
       - name: Install libudev
@@ -61,8 +53,38 @@ jobs:
           path: ${{ matrix.file }}
           if-no-files-found: error
 
+  # Both macOS architectures on one runner: macOS runners are scarce, so a release should wait for only one.
+  build-natives-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: 'true'
+
+      - name: Build hidapi (arm64 and x86_64)
+        working-directory: hidapi
+        run: |
+          for arch in arm64 x86_64; do
+            cmake -S . -B build-$arch -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang \
+              -DCMAKE_SHARED_LINKER_FLAGS=-headerpad_max_install_names -DCMAKE_OSX_ARCHITECTURES=$arch
+            cmake --build build-$arch --config Release
+            lipo -info build-$arch/src/mac/libhidapi.0.15.0.dylib
+          done
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: natives-macos-aarch64
+          path: hidapi/build-arm64/src/mac/libhidapi.0.15.0.dylib
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: natives-macos-x86_64
+          path: hidapi/build-x86_64/src/mac/libhidapi.0.15.0.dylib
+          if-no-files-found: error
+
   publish:
-    needs: build-natives
+    needs: [build-natives, build-natives-macos]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
