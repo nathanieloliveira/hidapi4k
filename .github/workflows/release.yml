@@ -1,0 +1,117 @@
+name: Release
+# Push a tag X.Y.Z to build the natives and publish hidapi-natives + hidapi-ffm X.Y.Z to Maven Central.
+# Running it manually (workflow_dispatch) builds and tests everything but publishes nothing.
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - '[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: write
+
+jobs:
+  build-natives:
+    strategy:
+      matrix:
+        include:
+          # Library file names carry the hidapi submodule version (0.15.0); update them when bumping it.
+          # Windows x64 is not built here: hidapi-natives uses the official libusb/hidapi build.
+          - name: windows-aarch64
+            runner: windows-11-arm
+            cmake-args: ''
+            file: hidapi/build/src/windows/Release/hidapi.dll
+          - name: linux-x86_64
+            runner: ubuntu-24.04
+            cmake-args: '-DHIDAPI_WITH_LIBUSB=FALSE'
+            file: hidapi/build/src/linux/libhidapi-hidraw.so.0.15.0
+          - name: linux-aarch64
+            runner: ubuntu-24.04-arm
+            cmake-args: '-DHIDAPI_WITH_LIBUSB=FALSE'
+            file: hidapi/build/src/linux/libhidapi-hidraw.so.0.15.0
+          - name: macos-aarch64
+            runner: macos-latest
+            cmake-args: '-DCMAKE_C_COMPILER=clang -DCMAKE_SHARED_LINKER_FLAGS=-headerpad_max_install_names -DCMAKE_OSX_ARCHITECTURES=arm64'
+            file: hidapi/build/src/mac/libhidapi.0.15.0.dylib
+          - name: macos-x86_64
+            runner: macos-latest
+            cmake-args: '-DCMAKE_C_COMPILER=clang -DCMAKE_SHARED_LINKER_FLAGS=-headerpad_max_install_names -DCMAKE_OSX_ARCHITECTURES=x86_64'
+            file: hidapi/build/src/mac/libhidapi.0.15.0.dylib
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Install libudev
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libudev-dev
+
+      - uses: actions/checkout@v7
+        with:
+          submodules: 'true'
+
+      - name: Build hidapi
+        working-directory: hidapi
+        shell: bash
+        run: |
+          mkdir build && cd build
+          cmake ${{ matrix.cmake-args }} -DCMAKE_BUILD_TYPE=Release ..
+          cmake --build . --config Release
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: natives-${{ matrix.name }}
+          path: ${{ matrix.file }}
+          if-no-files-found: error
+
+  publish:
+    needs: build-natives
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: 'true'
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      # Lays out natives/natives-<os>-<arch>/<library>, as read by -Phidapi4k.nativesDir.
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: natives-*
+          path: natives
+
+      - name: Build and test
+        run: ./gradlew :hidapi-ffm:build :hidapi-natives:build -Phidapi4k.nativesDir=natives
+
+      - name: Publish to Maven Central
+        if: github.ref_type == 'tag'
+        env:
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyId: ${{ secrets.SIGNING_KEY_ID }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: >
+          ./gradlew publishAndReleaseToMavenCentral --no-configuration-cache
+          -Pversion=${{ github.ref_name }} -Phidapi4k.nativesDir=natives
+
+      # Zips named as before, so -Phidapi4k.nativesRelease=<tag> works for local builds.
+      - name: Package natives for the GitHub release
+        if: github.ref_type == 'tag'
+        run: |
+          mkdir release
+          zipone() { (cd "natives/natives-$1" && zip -j "../../release/$2" ./*); }
+          zipone windows-aarch64 hidapi-windows-11-arm.dll.zip
+          zipone linux-x86_64 hidapi-ubuntu-24.04.so.zip
+          zipone linux-aarch64 hidapi-ubuntu-24.04-arm.so.zip
+          zipone macos-aarch64 hidapi-macos-latest.dylib.zip
+          zipone macos-x86_64 hidapi-macos-x86_64.dylib.zip
+          cp hidapi-natives/build/libs/*.jar hidapi-ffm/build/libs/*.jar release/
+
+      - uses: softprops/action-gh-release@v3
+        if: github.ref_type == 'tag'
+        with:
+          generate_release_notes: true
+          files: release/*

@@ -20,7 +20,6 @@ kotlin {
         }
         jvmMain.dependencies {
             implementation(project(":hidapi-ffm"))
-            implementation(project(":hidapi-natives", "native"))
         }
     }
 }

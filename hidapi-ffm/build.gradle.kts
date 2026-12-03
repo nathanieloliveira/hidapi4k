@@ -1,6 +1,6 @@
 plugins {
-    `maven-publish`
     alias(libs.plugins.kotlinMultiplatform)
+    alias(libs.plugins.mavenPublish)
 }
 
 kotlin {
@@ -21,10 +21,15 @@ kotlin {
         }
         jvmMain.dependencies {
             implementation(libs.jna.core)
+            // All-platform natives jar; exclude it and add a classifier jar to ship a single platform.
+            runtimeOnly(project(":hidapi-natives"))
         }
     }
 }
 
-publishing {
-    publications.withType<MavenPublication>()
+mavenPublishing {
+    pom {
+        name.set("hidapi4k FFM")
+        description.set("JVM 25 FFM (java.lang.foreign) bindings for libusb/hidapi, written in Kotlin.")
+    }
 }

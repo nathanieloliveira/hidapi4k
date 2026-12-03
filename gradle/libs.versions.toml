@@ -31,3 +31,4 @@ composeMultiplatform = { id = "org.jetbrains.compose", version.ref = "composeMul
 composeCompiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlinMultiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
 gradleDownloadTask = { id = "de.undercouch.download", version = "5.6.0" }
+mavenPublish = { id = "com.vanniktech.maven.publish", version = "0.37.0" }

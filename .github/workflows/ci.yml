@@ -1,0 +1,24 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: 'true'
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      # Natives are downloaded from the natives GitHub release (see hidapi-natives/build.gradle.kts).
+      - name: Build and test
+        run: ./gradlew :hidapi-ffm:build :hidapi-natives:build :sample-cli:build

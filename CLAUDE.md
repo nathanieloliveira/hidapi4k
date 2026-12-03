@@ -16,7 +16,12 @@ hidapi4k is a JVM 25 FFM (Foreign Function & Memory) binding library for [libusb
 cd zig && zig build -Doptimize=ReleaseFast
 
 # Download pre-built native libraries and assemble JARs
+# (from the GitHub release in -Phidapi4k.nativesRelease, default natives-0.15.11;
+#  or -Phidapi4k.nativesDir=<dir> with <dir>/natives-<os>-<arch>/<lib>, as CI does)
 ./gradlew :hidapi-natives:assemble
+
+# Publish to the local Maven repository (signing is skipped when no key is configured)
+./gradlew publishToMavenLocal -Pversion=0.0.0-test
 
 # Run the sample CLI app
 ./gradlew :sample-cli:jvmRun
@@ -38,7 +43,7 @@ cd zig && zig build -Doptimize=ReleaseFast
 
 - **hidapi** — Git submodule containing the upstream libusb/hidapi C source.
 
-- **zig** — Zig build system that compiles the hidapi C source into shared libraries. Used by CI to produce native binaries.
+- **zig** — Zig build for the hidapi C source (not used by CI, which builds with CMake).
 
 - **sample-cli** — CLI sample using Clikt that demonstrates device enumeration (`ls` command).
 
@@ -52,6 +57,10 @@ cd zig && zig build -Doptimize=ReleaseFast
 - `wchar_t*` strings use UTF-32 on Linux/macOS and UTF-16LE on Windows.
 - Native libraries are resolved at `hidapi4k/{os}/{arch}/{libname}` in classpath resources.
 
-### CI
+### Publishing and CI
 
-GitHub Actions workflow (`.github/workflows/build.yml`) builds native libraries on tag push (`natives-X.Y.Z`). Builds for Windows (x64/arm64), Linux (x64/arm64), and macOS (arm64, x86_64 cross-compiled).
+- Both `hidapi-ffm` and `hidapi-natives` publish to Maven Central with `com.vanniktech.maven.publish`. The shared POM and signing config live in the root `build.gradle.kts`. `hidapi-ffm` depends on `hidapi-natives` (the all-platform jar) at runtime. `hidapi-natives` also publishes one classifier jar per platform (e.g. `linux-x86_64`).
+- `.github/workflows/release.yml` runs on tag push `X.Y.Z`. It builds hidapi with CMake (Windows arm64, Linux x64/arm64, macOS arm64/x86_64), runs `publishAndReleaseToMavenCentral -Pversion=X.Y.Z`, and creates a GitHub release. Windows x64 uses the official libusb/hidapi `hidapi-win.zip`. Secrets: `MAVEN_CENTRAL_USERNAME`, `MAVEN_CENTRAL_PASSWORD`, `SIGNING_KEY`, `SIGNING_KEY_ID`, `SIGNING_KEY_PASSWORD`.
+- `.github/workflows/ci.yml` builds and tests on pushes to main and on PRs.
+- `Loader.kt` extracts the bundled library to `~/.hidapi4k/<sha256 of the library>/`, hashing it at runtime.
+- `composeApp` currently does not compile and is excluded from CI.
